@@ -146,9 +146,6 @@ details summary{cursor:pointer;margin:6px 0}
 .tl3 .ck input{width:22px;height:22px}
 .balrow{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .balrow h2{margin-bottom:6px}
-.avg{text-align:right;flex:none}
-.avg small{display:block;color:var(--mute);font-size:12px;line-height:1.25}
-.avg b{display:block;font-size:20px;margin:2px 0}
 input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;text-align:left;min-height:46px;line-height:1.2}
 input[type=date]::-webkit-date-and-time-value,input[type=month]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
 .row>*{min-width:0}
@@ -207,7 +204,6 @@ h1{font-size:23px}
     <div class="card">
       <div class="balrow">
         <div><h2>Kontostand</h2><div class="big" id="balance">0,00 €</div></div>
-        <div class="avg"><small>Ø Ausgaben pro Monat</small><b id="avgM">0,00 €</b><small id="avgN"></small></div>
       </div>
       <div class="row" style="margin-top:12px">
         <div class="stat"><small>Ausgegeben</small><b id="spent">0,00 €</b></div>
@@ -432,11 +428,6 @@ h1{font-size:23px}
     var spent=mt.filter(function(t){return t.type==="out";}).reduce(function(s,t){return s+bud(t);},0);
     var income=mt.filter(function(t){return t.type==="in";}).reduce(function(s,t){return s+(t.mine!=null?t.mine:t.amount);},0);
     $("spent").textContent=eur(spent);
-    var byM={},curK=pKey(periodOf(iso(now)));
-    state.tx.forEach(function(t){if(t.type!=="out")return;var k=pKey(periodOf(t.date));byM[k]=(byM[k]||0)+bud(t);});
-    var allK=Object.keys(byM).sort(),pastK=allK.filter(function(k){return k<curK;}),useK=(pastK.length?pastK:allK).slice(-12);
-    $("avgM").textContent=useK.length?eur(useK.reduce(function(a,k){return a+byM[k];},0)/useK.length):"noch offen";
-    $("avgN").textContent=useK.length?(pastK.length?"über "+useK.length+(useK.length===1?" Monat":" Monate"):"nur dieser Monat"):"";
     var left=state.monthly-spent;
     var l=$("left");l.textContent=state.monthly?eur(left):"Budget setzen";l.classList.toggle("neg",state.monthly>0&&left<0);
     var pct=state.monthly?Math.min(100,spent/state.monthly*100):0;
@@ -1145,7 +1136,7 @@ h1{font-size:23px}
   ["gesturestart","gesturechange","gestureend"].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault();});});
 
   /* Version: bei jeder Änderung hier hochzählen */
-  var APP_VERSION="2.17.0",APP_DATE="2026-11-26";
+  var APP_VERSION="2.17.1",APP_DATE="2026-12-02";
   $("verInfo").textContent="Kassensturz Version "+APP_VERSION+" vom "+deDate(APP_DATE);
 
   /* Halbe Halbe */
