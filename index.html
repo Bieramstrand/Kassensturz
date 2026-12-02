@@ -927,10 +927,19 @@ h1{font-size:23px}
       var cat=catList(type).indexOf(x.category)>-1?x.category:"Sonstiges";
       var name=String(x.name||"").trim()||String(d.merchant||"").trim()||"Buchung";
       var dup=false;
-      return {name:name,amount:abs,date:date,type:type,cat:cat,dup:dup,shop:mode==="bonlist"?String(d.merchant||"").trim():""};
+      return {name:name,amount:abs,date:date,type:type,cat:cat,dup:dup,shop:mode==="bonlist"?String(x.shop||d.merchant||"").trim():""};
     }).filter(Boolean);
     if(!rows.length){toast("Es wurden keine Positionen erkannt.");return;}
-    if(single&&mode==="bonlist"){
+    if(single&&mode==="bonlist"&&d.bons){
+      rows=d.bons.map(function(b){
+        var bt=okNum(b.total),bs=0,cn={},bc="Sonstiges",bm=0,bd=iso(now);
+        b.items.forEach(function(x){var a=okNum(x.amount!=null?x.amount:x.price);if(a!==null&&a>0)bs+=a;if(catList("out").indexOf(x.category)>-1){cn[x.category]=(cn[x.category]||0)+1;if(cn[x.category]>bm){bm=cn[x.category];bc=x.category;}}});
+        if(re.test(b.date||""))bd=b.date;
+        var am=(bt!==null&&bt>0)?bt:Math.round(bs*100)/100;
+        return am>0?{name:b.merchant||"Kassenbon",amount:am,date:bd,type:"out",cat:bc,dup:false,shop:b.merchant}:null;
+      }).filter(Boolean);
+      if(!rows.length){toast("Es wurden keine Positionen erkannt.");return;}
+    }else if(single&&mode==="bonlist"){
       var tt=okNum(d.total),ss=rows.reduce(function(a,r){return a+r.amount;},0),cnt={},best="Sonstiges",bn=0;
       rows.forEach(function(r){cnt[r.cat]=(cnt[r.cat]||0)+1;if(cnt[r.cat]>bn){bn=cnt[r.cat];best=r.cat;}});
       rows=[{name:String(d.merchant||"").trim()||"Kassenbon",amount:(tt!==null&&tt>0)?tt:Math.round(ss*100)/100,date:rows[0].date,type:"out",cat:best,dup:false}];
@@ -989,7 +998,7 @@ h1{font-size:23px}
     var ndup=rows.filter(function(r){return r.dup;}).length;
     var sum=rows.reduce(function(s,r){return s+(r.type==="out"?r.amount:0);},0),tot=okNum(d.total);
     $("fTitle").textContent=single?"Gesamtsumme erkannt":rows.length+" Positionen erkannt";
-    $("fBody").innerHTML=(mode==="bonlist"?'<div class="seg" id="tlSeg"><button data-v="pos"'+(single?"":' class="on"')+'>Positionen</button><button data-v="sum"'+(single?' class="on"':"")+'>Gesamtsumme</button></div>':'')+'<div class="mute">'+(mode==="bonlist"?"Kassenbon"+(d.merchant?" von "+esc(d.merchant):""):"Kontoauszug")+
+    $("fBody").innerHTML=(mode==="bonlist"?'<div class="seg" id="tlSeg"><button data-v="pos"'+(single?"":' class="on"')+'>Positionen</button><button data-v="sum"'+(single?' class="on"':"")+'>Gesamtsumme</button></div>':'')+'<div class="mute">'+(mode==="bonlist"?(d.bons?d.bons.length+" Kassenbons":"Kassenbon"+(d.merchant?" von "+esc(d.merchant):"")):"Kontoauszug")+
       '. Nimm den Haken weg bei allem, was du nicht übernehmen willst. Alles lässt sich ändern.'+(ndup?' '+ndup+(ndup===1?' mögliches Duplikat ist':' mögliche Duplikate sind')+' nicht ausgewählt.':'')+
       (mode==="bonlist"&&tot!==null?' Summe der Positionen '+eur(sum)+', Gesamtsumme auf dem Beleg '+eur(tot)+'.':'')+'</div>'+
       '<div id="tlhh" class="hide" style="margin-top:8px"><div class="row"><div><label for="lg">Halbe Halbe Gruppe</label><select id="lg"></select></div><div><label for="lp">Ich bin</label><select id="lp"></select></div></div><label for="ls">Aufteilung</label><select id="ls"></select></div>'+
@@ -1042,7 +1051,7 @@ h1{font-size:23px}
         if(!$("tk"+i).checked)return;
         var a=num($("ta"+i).value),nm=$("tn"+i).value.trim(),ty=$("tt"+i).value;
         if(a===null||a<=0||!nm)return;
-        picked.push({shopName:(mode==="bonlist"?String(d.merchant||"").trim():""),fixSel:(mode==="stmt"&&ty==="out"&&$("tf"+i))?$("tf"+i).value:"",half:$("th"+i).checked,rec:{id:Date.now()+""+i+Math.floor(Math.random()*999),type:ty,amount:Math.round(a*100)/100,cat:$("tc"+i).value,note:nm,date:$("td"+i).value||iso(now)}});
+        picked.push({shopName:(mode==="bonlist"?String(rows[i].shop||d.merchant||"").trim():""),fixSel:(mode==="stmt"&&ty==="out"&&$("tf"+i))?$("tf"+i).value:"",half:$("th"+i).checked,rec:{id:Date.now()+""+i+Math.floor(Math.random()*999),type:ty,amount:Math.round(a*100)/100,cat:$("tc"+i).value,note:nm,date:$("td"+i).value||iso(now)}});
       });
       if(!picked.length){alert("Es ist nichts ausgewählt.");return;}
       busy=true;$("fSave").textContent="Speichere …";
@@ -1081,6 +1090,26 @@ h1{font-size:23px}
     fcb={fields:[],cb:function(){commit();return false;}};
     $("fsheet").classList.add("show");
   }
+  function mergeScans(mode,res){
+    if(mode==="fixauto"||mode==="fixlist"){
+      var all=[];
+      res.forEach(function(d){(d.items||[]).forEach(function(x){all.push(x);});});
+      applyScan(mode,{items:all});return;
+    }
+    var st=res.filter(function(d){return d.type==="auszug";}),bn=res.filter(function(d){return d.type!=="auszug";});
+    if(st.length>=bn.length&&st.length){
+      var items=[];
+      st.forEach(function(d){(d.items||[]).forEach(function(x){items.push(x);});});
+      showTxList("stmt",{items:items,date:st[0].date},false);
+      if(bn.length)toast(bn.length+(bn.length===1?" Kassenbon wurde":" Kassenbons wurden")+" nicht übernommen. Bitte Kassenbons und Kontoauszüge getrennt scannen.");
+      return;
+    }
+    var bons=bn.map(function(d){return {merchant:String(d.merchant||"").trim(),date:d.date,total:d.total,items:d.items||[]};});
+    var flat=[];
+    bons.forEach(function(b){b.items.forEach(function(x){var c=Object.assign({},x);c.shop=b.merchant;if(!c.date)c.date=b.date;flat.push(c);});});
+    showTxList("bonlist",{items:flat,bons:bons,merchant:""},false);
+    if(st.length)toast(st.length+(st.length===1?" Kontoauszug wurde":" Kontoauszüge wurden")+" nicht übernommen. Bitte Kassenbons und Kontoauszüge getrennt scannen.");
+  }
   function applyScan(mode,d){
     if(mode==="fixlist"){showFixList(d.items);return;}
     if(mode==="fixauto"){
@@ -1118,15 +1147,21 @@ h1{font-size:23px}
   $("p_budget").addEventListener("click",function(e){
     var t=e.target.closest("[data-scan]");if(!t)return;
     var mode=t.getAttribute("data-scan"),inp=$("scanInput");
+    var multi=(mode==="beleg"||mode==="fixauto"||mode==="fixlist");
+    inp.multiple=multi;
     inp.onchange=async function(){
-      var f=inp.files[0];inp.value="";
-      if(!f)return;
+      var files=[].slice.call(inp.files||[]);inp.value="";
+      if(!files.length)return;
       try{
-        toast("Foto wird gelesen …",true);
-        var img=await shrink(f,(mode==="fixlist"||mode==="fixauto"||mode==="beleg")?2200:1600);
-        var d=await scanCall(mode,img,false);
+        var big=(mode==="fixlist"||mode==="fixauto"||mode==="beleg")?2200:1600,res=[];
+        for(var i=0;i<files.length;i++){
+          toast(files.length>1?"Foto "+(i+1)+" von "+files.length+" wird gelesen …":"Foto wird gelesen …",true);
+          var img=await shrink(files[i],big);
+          res.push(await scanCall(mode,img,false));
+        }
         hideToast();
-        applyScan(mode,d);
+        if(res.length===1){applyScan(mode,res[0]);return;}
+        mergeScans(mode,res);
       }catch(err){toast(err.message||"Das hat nicht geklappt.");}
     };
     inp.click();
@@ -1136,7 +1171,7 @@ h1{font-size:23px}
   ["gesturestart","gesturechange","gestureend"].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault();});});
 
   /* Version: bei jeder Änderung hier hochzählen */
-  var APP_VERSION="2.17.1",APP_DATE="2026-12-02";
+  var APP_VERSION="2.18.0",APP_DATE="2026-12-02";
   $("verInfo").textContent="Kassensturz Version "+APP_VERSION+" vom "+deDate(APP_DATE);
 
   /* Halbe Halbe */
